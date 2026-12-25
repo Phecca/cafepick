@@ -18,7 +18,72 @@ const BANNED = [
   '조용히 준비했어요', '일상 속', '일상에', '작은 행복', '따뜻한 한 잔',
   '바쁜 일상', '잠시 쉬어가는', '쉼표', '향긋한', '진한 커피 한 잔',
   '커피 한 잔의 여유', '당신을 위한', '오늘 하루도', '마음까지 따뜻',
+  // 부정적이거나 손님을 놀리는 신조어 — 카페 홍보 문구에는 절대 금지
+  '밤티', '늙크크', '감다죽', '감다뒤', '노잼', '뇌절',
 ];
+
+// ---------- 최신 유행어 규칙 (2026 기준, 자연스러울 때만) ----------
+// 유행어는 '양념'이지 주인공이 아니다. 사진 디테일 없이 유행어만 던지면 실패.
+const SLANG_RULES = `
+[최신 유행어 — 쓸 수 있는 후보와 사용법. 억지로 넣지 마라]
+아래 표현은 카페 사진·메뉴·공간에 자연스럽게 붙을 때만 후보로 쓴다:
+- "느좋" (느낌 좋다): 공간·조명·음악·사진 분위기가 감각적일 때. 예: "오늘 창가 자리 느좋임"
+- "감다살" (감 다 살아있네): 메뉴 조합·선곡·디테일 센스를 칭찬할 때. 예: "이 조합 만든 사람 감다살"
+- "완내스" (완전 내 스타일): 취향 저격 메뉴/공간. 예: "흑임자 크림 완내스"
+- "추구미" (추구하는 이미지): 카페가 지향하는 무드를 말할 때. 예: "우리 추구미는 동네 아지트"
+- "폼 미쳤다": 비주얼·맛이 놀랄 만큼 좋을 때 감탄으로. 예: "오늘 크루아상 폼 미쳤다"
+- "캘박" (캘린더 박제): 신메뉴·이벤트 날짜를 확정해 알릴 때만. 예: "딸기 시즌 1월 3일 캘박"
+- "그잡채" (그 자체 말장난): 힘주어 칭찬할 때 가볍게. 예: "이건 그냥 딸기 그잡채"
+- "이븐하게": 구움·익힘·농도가 고르게 잘 됐을 때만. 예: "오늘 스콘 이븐하게 구워짐"
+
+[유행어 사용 제한 — 어기면 실패]
+- 카피 1개당 유행어는 최대 1개. 세 버전 전체에서도 최대 2개까지만 (버전마다 하나씩 박지 마).
+- 뜻을 모르는 손님도 문맥만으로 대충 이해할 수 있을 때만 써라. 설명이 필요하면 빼라.
+- 사진 속 구체 디테일과 연결되지 않은 유행어는 금지. 유행어 빼면 남는 게 없는 문장은 다시 써.
+- 톤별 허용 범위:
+  · 적극 허용: 힙하게 / 발랄하게 / 드립있게 / 인증샷용
+  · 가볍게 1개까지: 친근하게 / 제철감 있게
+  · 기본 금지: 고급지게 / 잔잔하게 / 담백하게 / 시크하게
+    (단, 사장님 말투 샘플에 유행어가 실제로 들어 있으면 그 결을 따라가도 된다)
+- 부정·조롱성 신조어(밤티, 늙크크, 감다죽 등)는 어떤 톤에서도 금지.
+- 이미 식은 유행어를 최신인 척 쓰지 마. 위 후보 밖 표현은 확신이 있을 때만.
+`;
+
+// ---------- 지역 해시태그 규칙 ----------
+const HASHTAG_RULES = `
+[해시태그 규칙 — 검색해서 찾아오는 태그만]
+- 해시태그는 버전당 3~5개. '#' 기호와 공백 없이 단어만 배열에 넣어라. (예: "성수카페")
+- 동네 정보(cafeProfile.area)가 있으면: 3~5개 중 최소 2개는 반드시 지역 기반 태그로 채워라.
+  · 패턴: 동네+카페 (예: 성수카페), 동네+업종/메뉴 (예: 성수디저트, 성수크루아상),
+    동네+시그니처 키워드 (예: 성수흑임자라떼)
+  · 동네 이름의 공백은 제거해 붙여 써라. (예: "연남동" → 연남동카페)
+- 동네 정보가 없으면: 지역을 절대 지어내지 마라. 사진 속 메뉴·상황 기반 구체 태그로 채워라.
+  (예: 딸기크루아상, 흑임자라떼, 창가자리)
+- 광범위 스팸 태그 금지: 카페스타그램, 일상, 감성, 먹스타그램, 카페투어, 데일리, 소통, 맞팔
+- 세 버전의 해시태그가 완전히 똑같으면 안 된다. 지역 태그는 유지하되 메뉴/상황 태그는 버전마다 조금씩 바꿔라.
+`;
+
+// 해시태그 정규화 + 지역 태그 최소 보장 (모델이 규칙을 어겨도 서버에서 한 번 더 잡는다)
+function normalizeHashtags(tags, area) {
+  const cleaned = [];
+  if (Array.isArray(tags)) {
+    for (const t of tags) {
+      if (typeof t !== 'string') continue;
+      const v = t.replace(/^#+/, '').replace(/\s+/g, '').trim();
+      const SPAM = ['카페스타그램', '일상', '감성', '먹스타그램', '카페투어', '데일리', '소통', '맞팔'];
+      if (v && !SPAM.includes(v) && !cleaned.includes(v)) cleaned.push(v);
+    }
+  }
+  const areaToken = (typeof area === 'string') ? area.replace(/\s+/g, '').trim() : '';
+  if (areaToken) {
+    const fallbacks = [`${areaToken}카페`, `${areaToken}디저트`];
+    for (const fb of fallbacks) {
+      if (cleaned.filter(t => t.includes(areaToken)).length >= 2) break;
+      if (!cleaned.includes(fb)) cleaned.unshift(fb);
+    }
+  }
+  return cleaned.slice(0, 5);
+}
 
 // ---------- 검증된 카피 패턴 ----------
 const TREND_PATTERNS = `
@@ -128,7 +193,7 @@ export default async function handler(req, res) {
     const p = cafeProfile;
     const lines = [];
     if (p.name) lines.push(`- 카페 이름: ${p.name}`);
-    if (p.area) lines.push(`- 동네/위치: ${p.area} (지역 해시태그에 활용)`);
+    if (p.area) lines.push(`- 동네/위치: ${p.area} (해시태그 3~5개 중 최소 2개는 '${p.area.replace(/\s+/g, '')}카페'처럼 동네명을 붙인 지역 태그로 반드시 채울 것)`);
     if (p.signature) lines.push(`- 시그니처 메뉴와 디테일: ${p.signature}`);
     if (p.difference) lines.push(`- 다른 카페와 다른 점: ${p.difference}`);
     if (p.target) lines.push(`- 주 손님층: ${p.target}`);
@@ -225,6 +290,8 @@ ${hintLines.join('\n')}
 ${profileBlock}
 ${TREND_PATTERNS}
 ${STRUCTURE_RULES}
+${SLANG_RULES}
+${HASHTAG_RULES}
 ${HUMAN_VOICE_RULES}
 ${AI_TELLS}
 ${HUMAN_EXAMPLES}
@@ -310,6 +377,15 @@ ${bannedList}
       return res.status(422).json({
         error: '카페 사진(음료·디저트·매장 공간 등)을 올려주세요! 이 사진으로는 카피를 만들기 어려워요.'
       });
+    }
+
+    // 해시태그 정규화 + 지역 태그 최소 2개 보장 (응답 형식은 기존과 동일)
+    if (parsed && Array.isArray(parsed.versions)) {
+      const area = (cafeProfile && typeof cafeProfile === 'object') ? cafeProfile.area : '';
+      parsed.versions = parsed.versions.map(v => ({
+        ...v,
+        hashtags: normalizeHashtags(v && v.hashtags, area),
+      }));
     }
 
     return res.status(200).json(parsed);
